@@ -1,0 +1,165 @@
+create database QuanLyNhanSu
+use QuanLyNhanSu
+
+-- 1 Departments
+CREATE TABLE dbo.departments (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    code VARCHAR(50) NOT NULL UNIQUE,
+    name NVARCHAR(255) NOT NULL,
+    description NVARCHAR(MAX) NULL,
+    is_active BIT NOT NULL CONSTRAINT DF_departments_is_active DEFAULT (1),
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_departments_created_at DEFAULT (SYSUTCDATETIME()),
+    updated_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_departments_updated_at DEFAULT (SYSUTCDATETIME())
+);
+GO
+
+-- 2 Job positions
+CREATE TABLE dbo.job_positions (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    code VARCHAR(50) NOT NULL UNIQUE,
+    name NVARCHAR(255) NOT NULL,
+    level INT NULL,
+    is_active BIT NOT NULL CONSTRAINT DF_job_positions_is_active DEFAULT (1),
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_job_positions_created_at DEFAULT (SYSUTCDATETIME()),
+    updated_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_job_positions_updated_at DEFAULT (SYSUTCDATETIME())
+);
+GO
+
+-- 3 Files metadata
+CREATE TABLE dbo.files (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    original_name NVARCHAR(512) NOT NULL,
+    storage_key NVARCHAR(512) NOT NULL,
+    mime_type NVARCHAR(128) NOT NULL,
+    size_bytes BIGINT NOT NULL,
+    uploaded_by UNIQUEIDENTIFIER NOT NULL,
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_files_created_at DEFAULT (SYSUTCDATETIME())
+);
+GO
+
+-- 4 Employees
+CREATE TABLE dbo.employees (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    employee_code VARCHAR(50) NOT NULL UNIQUE,
+    full_name NVARCHAR(255) NOT NULL,
+    avatar_file_id UNIQUEIDENTIFIER NULL,
+    date_of_birth DATE NULL,
+    gender VARCHAR(20) NULL,
+    national_id VARCHAR(20) NULL,
+    phone VARCHAR(30) NULL,
+    email_personal VARCHAR(255) NULL,
+    address NVARCHAR(MAX) NULL,
+    department_id UNIQUEIDENTIFIER NOT NULL,
+    job_position_id UNIQUEIDENTIFIER NOT NULL,
+    hire_date DATE NULL,
+    status VARCHAR(20) NOT NULL,
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_employees_created_at DEFAULT (SYSUTCDATETIME()),
+    updated_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_employees_updated_at DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_employees_department FOREIGN KEY (department_id) REFERENCES dbo.departments(id),
+    CONSTRAINT FK_employees_job_position FOREIGN KEY (job_position_id) REFERENCES dbo.job_positions(id),
+    CONSTRAINT FK_employees_avatar_file FOREIGN KEY (avatar_file_id) REFERENCES dbo.files(id)
+);
+GO
+
+-- 5 Users (auth)
+CREATE TABLE dbo.users (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash NVARCHAR(512) NOT NULL,
+    employee_id UNIQUEIDENTIFIER NULL,
+    role VARCHAR(20) NOT NULL,
+    is_active BIT NOT NULL CONSTRAINT DF_users_is_active DEFAULT (1),
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_users_created_at DEFAULT (SYSUTCDATETIME()),
+    updated_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_users_updated_at DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_users_employee FOREIGN KEY (employee_id) REFERENCES dbo.employees(id)
+);
+GO
+
+-- 6 Employee qualifications (education & skills)
+CREATE TABLE dbo.employee_qualifications (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    employee_id UNIQUEIDENTIFIER NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    title NVARCHAR(255) NOT NULL,
+    detail NVARCHAR(500) NULL,
+    sort_order INT NOT NULL CONSTRAINT DF_eq_sort_order DEFAULT (0),
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_eq_created_at DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_eq_employee FOREIGN KEY (employee_id) REFERENCES dbo.employees(id) ON DELETE CASCADE
+);
+GO
+
+-- 7 Employee files (documents & contracts)
+CREATE TABLE dbo.employee_files (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    employee_id UNIQUEIDENTIFIER NOT NULL,
+    file_id UNIQUEIDENTIFIER NULL,
+    category VARCHAR(30) NOT NULL,
+    title NVARCHAR(255) NULL,
+    note NVARCHAR(MAX) NULL,
+    contract_type VARCHAR(50) NULL,
+    start_date DATE NULL,
+    end_date DATE NULL,
+    base_salary DECIMAL(14,2) NULL,
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_ef_created_at DEFAULT (SYSUTCDATETIME()),
+    updated_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_ef_updated_at DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_ef_employee FOREIGN KEY (employee_id) REFERENCES dbo.employees(id) ON DELETE CASCADE,
+    CONSTRAINT FK_ef_file FOREIGN KEY (file_id) REFERENCES dbo.files(id)
+);
+GO
+
+-- 8 Attendance records
+CREATE TABLE dbo.attendance_records (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    employee_id UNIQUEIDENTIFIER NOT NULL,
+    work_date DATE NOT NULL,
+    check_in_at DATETIMEOFFSET NULL,
+    check_out_at DATETIMEOFFSET NULL,
+    note NVARCHAR(MAX) NULL,
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_ar_created_at DEFAULT (SYSUTCDATETIME()),
+    updated_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_ar_updated_at DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_ar_employee FOREIGN KEY (employee_id) REFERENCES dbo.employees(id),
+    CONSTRAINT UQ_ar_employee_workdate UNIQUE (employee_id, work_date)
+);
+GO
+
+-- 9 Payroll entries
+CREATE TABLE dbo.payroll_entries (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    employee_id UNIQUEIDENTIFIER NOT NULL,
+    period_code VARCHAR(7) NOT NULL,
+    pay_date DATE NULL,
+    base_salary DECIMAL(14,2) NOT NULL,
+    allowance DECIMAL(14,2) NOT NULL CONSTRAINT DF_pe_allowance DEFAULT (0),
+    bonus DECIMAL(14,2) NOT NULL CONSTRAINT DF_pe_bonus DEFAULT (0),
+    penalty DECIMAL(14,2) NOT NULL CONSTRAINT DF_pe_penalty DEFAULT (0),
+    deduction DECIMAL(14,2) NOT NULL CONSTRAINT DF_pe_deduction DEFAULT (0),
+    net_salary DECIMAL(14,2) NOT NULL,
+    note NVARCHAR(MAX) NULL,
+    is_locked BIT NOT NULL CONSTRAINT DF_pe_is_locked DEFAULT (0),
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_pe_created_at DEFAULT (SYSUTCDATETIME()),
+    updated_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_pe_updated_at DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_pe_employee FOREIGN KEY (employee_id) REFERENCES dbo.employees(id),
+    CONSTRAINT UQ_pe_employee_period UNIQUE (employee_id, period_code)
+);
+GO
+
+-- 10 Audit logs (optional)
+CREATE TABLE dbo.audit_logs (
+    id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+    actor_user_id UNIQUEIDENTIFIER NULL,
+    action VARCHAR(100) NOT NULL,
+    entity_type VARCHAR(100) NOT NULL,
+    entity_id UNIQUEIDENTIFIER NULL,
+    payload NVARCHAR(MAX) NULL,
+    created_at DATETIMEOFFSET NOT NULL CONSTRAINT DF_audit_created_at DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT FK_audit_actor_user FOREIGN KEY (actor_user_id) REFERENCES dbo.users(id)
+);
+GO
+
+-- indexes
+CREATE INDEX IX_employees_department ON dbo.employees(department_id);
+CREATE INDEX IX_employees_job_position ON dbo.employees(job_position_id);
+CREATE INDEX IX_payroll_period_code ON dbo.payroll_entries(period_code);
+CREATE INDEX IX_files_uploaded_by ON dbo.files(uploaded_by);
+GO
+
